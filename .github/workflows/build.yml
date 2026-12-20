@@ -107,8 +107,19 @@ jobs:
       - name: End-to-end test
         timeout-minutes: 25
         run: |
-          ( for i in $(seq 1 600); do xcrun simctl privacy "$UDID" grant photos io.github.jonathanedressel.shuttershuttle 2>/dev/null; sleep 2; done ) &
-          flutter test integration_test/app_test.dart -d "$UDID" --dart-define=PAIR_LINK=http://127.0.0.1:8931/?k=e2ekey
+          # Built as a standalone app and run directly (flutter test's debug-service attach is flaky on CI runners).
+          flutter build ios --simulator --debug -t integration_test/app_test.dart \
+            --dart-define=PAIR_LINK=http://127.0.0.1:8931/?k=e2ekey
+          xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
+          xcrun simctl privacy "$UDID" grant photos io.github.jonathanedressel.shuttershuttle
+          xcrun simctl launch --console-pty "$UDID" io.github.jonathanedressel.shuttershuttle > "$RUNNER_TEMP/app.log" 2>&1 &
+          for i in $(seq 1 120); do
+            grep -qE "E2E RESULT|Some tests failed|All tests passed" "$RUNNER_TEMP/app.log" && break
+            sleep 5
+          done
+          sleep 3
+          grep -vE "^\s*$" "$RUNNER_TEMP/app.log" | tail -60
+          grep -q "E2E RESULT ALL PASSED" "$RUNNER_TEMP/app.log"
       - name: Check what the PC received
         run: |
           python3 - "$RUNNER_TEMP/e2e/events.jsonl" <<'EOF'
