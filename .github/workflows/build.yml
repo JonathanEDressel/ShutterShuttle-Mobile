@@ -111,6 +111,7 @@ jobs:
           flutter build ios --simulator --debug -t integration_test/app_test.dart \
             --dart-define=PAIR_LINK=http://127.0.0.1:8931/?k=e2ekey
           xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
+          xcrun simctl privacy "$UDID" grant all io.github.jonathanedressel.shuttershuttle
           xcrun simctl privacy "$UDID" grant photos io.github.jonathanedressel.shuttershuttle
           xcrun simctl spawn "$UDID" log stream --style compact --predicate 'process == "Runner"' > "$RUNNER_TEMP/app.log" 2>&1 &
           sleep 2
@@ -122,7 +123,16 @@ jobs:
             sleep 5
           done
           grep -E "E2E|Expected|Actual|Exception|tests passed|tests failed|Test failed" "$RUNNER_TEMP/app.log" | cut -c1-300 | tail -40 || true
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/ios-screen.png" || true
           ! grep -qE "Some tests failed|TestFailure|EXCEPTION CAUGHT" "$RUNNER_TEMP/app.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-e2e-diagnostics
+          path: |
+            ${{ runner.temp }}/ios-screen.png
+            ${{ runner.temp }}/app.log
+          if-no-files-found: ignore
       - name: Check what the PC received
         if: always()
         run: |

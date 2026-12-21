@@ -42,6 +42,12 @@ void main() {
 
     // Wait for the photo permission to be granted from outside.
     for (var i = 0; i < 90 && !await hasPhotoAccess(); i++) {
+      if (Platform.isIOS && i % 10 == 0) {
+        // On iOS, once simctl has granted it, asking returns at once without a dialog.
+        try {
+          await PhotoManager.requestPermissionExtend(requestOption: photoPermission).timeout(const Duration(seconds: 5));
+        } catch (_) {}
+      }
       await Future<void>.delayed(const Duration(seconds: 1));
     }
     expect(await hasPhotoAccess(), isTrue, reason: 'grant the photo permission with adb/simctl');
