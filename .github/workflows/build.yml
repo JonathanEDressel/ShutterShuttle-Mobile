@@ -113,6 +113,23 @@ jobs:
           xcrun simctl install "$UDID" build/ios/iphonesimulator/Runner.app
           xcrun simctl privacy "$UDID" grant all io.github.jonathanedressel.shuttershuttle
           xcrun simctl privacy "$UDID" grant photos io.github.jonathanedressel.shuttershuttle
+          # Newer iOS simulators ignore `simctl privacy` for photos and show the real prompt, so tap "Allow Full
+          # Access" (and only that button, only while it's on screen) with idb.
+          brew tap facebook/fb >/dev/null 2>&1; brew install idb-companion >/dev/null 2>&1 || true
+          pip install --quiet fb-idb || true
+          ( for i in $(seq 1 150); do
+              idb ui describe-all --udid "$UDID" --json 2>/dev/null | python3 -c "
+          import json, sys
+          try:
+              els = json.load(sys.stdin)
+          except Exception:
+              sys.exit(1)
+          for e in els:
+              if (e.get('AXLabel') or '').strip() == 'Allow Full Access':
+                  f = e['frame']; print(int(f['x'] + f['width'] / 2), int(f['y'] + f['height'] / 2)); sys.exit(0)
+          sys.exit(1)" > "$RUNNER_TEMP/tap.txt" && idb ui tap $(cat "$RUNNER_TEMP/tap.txt") --udid "$UDID" && echo "tapped Allow Full Access"
+              sleep 3
+            done ) &
           xcrun simctl spawn "$UDID" log stream --style compact --predicate 'process == "Runner"' > "$RUNNER_TEMP/app.log" 2>&1 &
           sleep 2
           xcrun simctl launch "$UDID" io.github.jonathanedressel.shuttershuttle
