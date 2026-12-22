@@ -4,6 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../pc_client.dart';
 import '../store.dart';
 import 'theme.dart';
+import 'walkthrough.dart';
 
 /// First run (or "Pair with a different PC"): scan the QR code ShutterShuttle shows on the PC.
 class PairScreen extends StatefulWidget {
@@ -112,6 +113,9 @@ class _PairScreenState extends State<PairScreen> {
             ),
             const SizedBox(height: 10),
             TextButton(onPressed: _working ? null : _paste, child: const Text('Paste the link instead')),
+            TextButton(
+                onPressed: () => showWalkthrough(context),
+                child: Text('How does this work?', style: TextStyle(color: p.muted))),
             AnimatedSize(
               duration: const Duration(milliseconds: 200),
               child: _error.isEmpty

@@ -17,6 +17,8 @@ import workmanager_apple
       withIdentifier: "io.github.jonathanedressel.shuttershuttle.refresh", earliestBeginInSeconds: 1200)
     WorkmanagerPlugin.registerBGProcessingTask(withIdentifier: "io.github.jonathanedressel.shuttershuttle.backup")
     WorkmanagerPlugin.registerLaunchHandlers()
+    // "Photos backed up" notifications: let them show while the app is open too.
+    UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

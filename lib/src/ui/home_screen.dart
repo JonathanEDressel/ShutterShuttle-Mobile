@@ -11,6 +11,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../background.dart';
 import '../backup.dart';
+import '../notify.dart';
 import '../pc_client.dart';
 import '../store.dart';
 import 'picker_screen.dart';
@@ -27,6 +28,8 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Pairing? _pairing;
   bool? _online;
+  int _misses = 0;
+  bool _autoDue = true; // back up once when the app opens or comes back to the front (not after every refresh)
   bool _access = true;
   bool _limited = false;
   int? _pending;
@@ -57,7 +60,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refresh();
+    if (state == AppLifecycleState.resumed) {
+      _autoDue = true;
+      _refresh();
+    }
   }
 
   Future<void> _refresh() async {
@@ -87,6 +93,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (located.host != p.host || located.port != p.port || located.pcName != p.pcName) {
         await Store.instance.setPairing(located);
       }
+      _misses = 0;
       if (mounted) {
         setState(() {
           _pairing = located;
@@ -94,10 +101,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         });
       }
       unawaited(_pollOutbox());
+      unawaited(_autoBackupOnOpen());
     } on PcError catch (e) {
-      if (mounted) setState(() => _online = false);
+      // One slow answer on phone Wi-Fi isn't a disconnect: only say the PC is gone after two misses in a row.
+      _misses++;
+      if (mounted && (_misses >= 2 || _online != true || e.expired)) setState(() => _online = false);
       if (e.expired && mounted) _snack(e.message);
     }
+  }
+
+  /// With automatic backup on, opening the app (or coming back to it) backs up straight away.
+  Future<void> _autoBackupOnOpen() async {
+    if (!_autoDue || !_auto || !_access || _progress.running || _cancel != null) return;
+    _autoDue = false;
+    if (await Store.instance.busy()) return; // the background backup is running right now
+    if (mounted) await _backup();
   }
 
   Future<void> _countPending() async {
@@ -105,8 +123,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (p == null) return;
     final store = Store.instance;
     final done = await DoneSet.open(p.pcId);
-    final list = await pendingAssets(done, videos: await store.includeVideos(), since: await store.startFrom());
-    if (mounted) setState(() => _pending = list.length);
+    try {
+      final list = await pendingAssets(done, videos: await store.includeVideos(), since: await store.startFrom());
+      if (mounted) setState(() => _pending = list.length);
+    } finally {
+      await done.close();
+    }
   }
 
   Future<PcClient?> _client() async {
@@ -142,6 +164,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (!_access) return _askAccess();
     final cancel = _cancel = CancelFlag();
+    unawaited(askForNotifications());
     await WakelockPlus.enable();
     try {
       final result = await runBackup(
@@ -167,6 +190,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _toggleAuto(bool on) async {
     if (on && !_access) await _askAccess();
+    if (on) await askForNotifications();
     final scheduled = await setAutoBackup(on);
     if (mounted) setState(() => _auto = on);
     if (on && mounted && !scheduled) {
@@ -236,7 +260,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             : await PhotoManager.editor.saveVideo(file, title: item.name);
         await file.delete();
         // It came from the PC: don't back it up straight back to it.
-        await (await DoneSet.open(_pairing?.pcId ?? '')).add(entity.id);
+        final done = await DoneSet.open(_pairing?.pcId ?? '');
+        await done.add(entity.id);
+        await done.close();
       } else {
         await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
       }

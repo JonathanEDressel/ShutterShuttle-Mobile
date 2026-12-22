@@ -4,6 +4,7 @@ import '../background.dart';
 import '../pc_client.dart';
 import '../store.dart';
 import 'theme.dart';
+import 'walkthrough.dart';
 
 const appVersion = '1.0.0';
 const repoUrl = 'github.com/JonathanEDressel/ShutterShuttle-Mobile';
@@ -123,6 +124,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Card(
           child: Column(children: [
             ListTile(
+              leading: const Icon(Icons.menu_book_rounded),
+              title: const Text('How it works'),
+              subtitle: const Text('The quick setup guide, with pictures.'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => showWalkthrough(context),
+            ),
+            ListTile(
               leading: const Icon(Icons.computer_rounded),
               title: Text(_pairing?.pcName.isNotEmpty == true ? _pairing!.pcName : 'Your PC'),
               subtitle: Text(_pairing == null ? '' : '${_pairing!.host}:${_pairing!.port}'),
@@ -136,7 +144,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     "Next backup looks at every photo again. Photos already on your PC aren't sent twice.", 'Check again')) {
                   return;
                 }
-                await (await DoneSet.open(_pairing?.pcId ?? '')).clear();
+                final done = await DoneSet.open(_pairing?.pcId ?? '');
+                await done.clear();
                 if (context.mounted) Navigator.pop(context);
               },
             ),

@@ -47,6 +47,10 @@ class Store {
   Future<bool> autoBackup() async => await _p.getBool('autoBackup') ?? false;
   Future<void> setAutoBackup(bool v) => _p.setBool('autoBackup', v);
 
+  /// Has the setup walkthrough been shown (it opens by itself on first launch)?
+  Future<bool> seenWalkthrough() async => await _p.getBool('seenWalkthrough') ?? false;
+  Future<void> setSeenWalkthrough() => _p.setBool('seenWalkthrough', true);
+
   Future<bool> includeVideos() async => await _p.getBool('includeVideos') ?? true;
   Future<void> setIncludeVideos(bool v) => _p.setBool('includeVideos', v);
 

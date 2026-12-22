@@ -15,10 +15,13 @@ val keyProperties = Properties().apply {
 
 android {
     namespace = "io.github.jonathanedressel.shuttershuttle"
-    compileSdk = flutter.compileSdkVersion
+    // 37: the notifications plugin (and androidx.core it pulls in) are built against Android 17's APIs.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // The notifications plugin uses newer Java APIs; desugaring makes them work on older Android versions too.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -63,4 +66,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

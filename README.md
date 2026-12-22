@@ -18,8 +18,11 @@ One Flutter codebase builds both the iPhone and the Android app.
 ## What it does
 
 - **Back up everything.** Your whole camera roll goes to your PC, oldest first, even 20,000 photos. No selecting. Photos already on the PC are skipped (it checks with the PC), and each photo is recorded the moment it's safe, so a backup that's interrupted picks up where it stopped.
-- **Automatic backup.** Turn it on once. On Android it runs about every 15 minutes while you're on Wi-Fi. On iPhone, iOS decides when background apps may run (often overnight while charging); opening the app always backs up straight away.
+- **Automatic backup.** Turn it on once. On Android it runs about every 15 minutes while you're on Wi-Fi. It keeps working after you swipe the app away. On iPhone, iOS decides when background apps may run (often overnight while charging), and won't run it at all if you swipe the app away; opening the app always backs up straight away.
 - **Full quality.** Original files with their dates (and, on Android, their location data).
+- **Keeps going through dropouts.** If Wi-Fi blips or your PC disappears for a moment, the backup waits for it (up to 90 seconds), then carries on. An upload that stalls is restarted.
+- **Tells you when it's done.** A notification says how many photos were backed up, including after an automatic backup in the background.
+- **Quick setup guide.** A short walkthrough with pictures shows where everything is (Settings → How it works).
 - **Choose photos.** Send a handful whenever you like.
 - **From your PC.** Save photos and files your PC shares into your library, and copy text it sends.
 - **Send text.** Send a note or a link to your PC.

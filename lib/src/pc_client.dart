@@ -43,20 +43,22 @@ class Pairing {
   }
 
   Pairing copyWith({String? host, int? port, String? pcId, String? pcName}) => Pairing(
-      host: host ?? this.host,
-      port: port ?? this.port,
-      key: key,
-      pcId: pcId ?? this.pcId,
-      pcName: pcName ?? this.pcName);
+    host: host ?? this.host,
+    port: port ?? this.port,
+    key: key,
+    pcId: pcId ?? this.pcId,
+    pcName: pcName ?? this.pcName,
+  );
 
   Map<String, dynamic> toJson() => {'host': host, 'port': port, 'key': key, 'pcId': pcId, 'pcName': pcName};
 
   static Pairing fromJson(Map<String, dynamic> j) => Pairing(
-      host: j['host'] as String,
-      port: j['port'] as int,
-      key: j['key'] as String,
-      pcId: (j['pcId'] ?? '') as String,
-      pcName: (j['pcName'] ?? '') as String);
+    host: j['host'] as String,
+    port: j['port'] as int,
+    key: j['key'] as String,
+    pcId: (j['pcId'] ?? '') as String,
+    pcName: (j['pcName'] ?? '') as String,
+  );
 }
 
 class Hello {
@@ -78,8 +80,14 @@ class OutItem {
   bool get isImage => type.startsWith('image/');
   bool get isVideo => type.startsWith('video/');
 
-  static OutItem fromJson(Map<String, dynamic> j) => OutItem('${j['id']}', '${j['kind']}', '${j['name'] ?? ''}',
-      (j['size'] as num?)?.toInt() ?? 0, '${j['type'] ?? ''}', '${j['text'] ?? ''}');
+  static OutItem fromJson(Map<String, dynamic> j) => OutItem(
+    '${j['id']}',
+    '${j['kind']}',
+    '${j['name'] ?? ''}',
+    (j['size'] as num?)?.toInt() ?? 0,
+    '${j['type'] ?? ''}',
+    '${j['text'] ?? ''}',
+  );
 }
 
 String _nonce() {
@@ -91,15 +99,36 @@ String _nonce() {
 String lastHelloError = '';
 
 /// Asks host:port who it is. Returns null unless it proves it knows [key] (and, if given, has id [pcId]).
-Future<Hello?> sayHello(String host, int port, String key,
-    {String pcId = '', Duration timeout = const Duration(seconds: 3)}) async {
+/// Phone Wi-Fi often drops or delays a single request (especially just after waking up), so it tries a few times
+/// with longer waits before giving up.
+Future<Hello?> sayHello(
+  String host,
+  int port,
+  String key, {
+  String pcId = '',
+  Duration timeout = const Duration(seconds: 3),
+}) async {
+  for (final wait in [timeout, timeout * 1.7, timeout * 2.7]) {
+    final h = await _helloOnce(host, port, key, pcId, wait);
+    if (h != null) return h;
+    if (lastHelloError == 'wrong key or not ShutterShuttle' || lastHelloError == 'a different PC') return null;
+  }
+  return null;
+}
+
+Future<Hello?> _helloOnce(String host, int port, String key, String pcId, Duration timeout) async {
   final client = HttpClient()..connectionTimeout = timeout;
+  lastHelloError = '';
   try {
     final nonce = _nonce();
-    final req = await client.getUrl(Uri(scheme: 'http', host: host, port: port, path: '/hello', queryParameters: {'nonce': nonce}))
+    final req = await client
+        .getUrl(Uri(scheme: 'http', host: host, port: port, path: '/hello', queryParameters: {'nonce': nonce}))
         .timeout(timeout);
     final res = await req.close().timeout(timeout);
-    if (res.statusCode != 200) return null;
+    if (res.statusCode != 200) {
+      lastHelloError = 'wrong key or not ShutterShuttle';
+      return null;
+    }
     final j = jsonDecode(await utf8.decodeStream(res).timeout(timeout)) as Map<String, dynamic>;
     final expected = Hmac(sha256, utf8.encode(key)).convert(utf8.encode('shuttershuttle-hello:$nonce')).toString();
     if (j['app'] != 'ShutterShuttle' || j['proof'] != expected) {
@@ -168,14 +197,18 @@ Future<Pairing> locatePc(Pairing p) async {
   // It's there but doesn't know our key any more? (Settings -> New link on the PC.)
   final anyone = await _answersAtAll(p.host, p.port, p.pcId);
   if (anyone) throw PcError('Your PC made a new link. Scan its QR code again.', expired: true);
-  throw PcError("Can't find ${p.pcName.isEmpty ? 'your PC' : p.pcName}. Is ShutterShuttle open, on the same Wi-Fi?",
-      offline: true);
+  throw PcError(
+    "Can't find ${p.pcName.isEmpty ? 'your PC' : p.pcName}. Is ShutterShuttle open, on the same Wi-Fi?",
+    offline: true,
+  );
 }
 
 Future<bool> _answersAtAll(String host, int port, String pcId) async {
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
   try {
-    final req = await client.getUrl(Uri(scheme: 'http', host: host, port: port, path: '/hello', queryParameters: {'nonce': _nonce()}));
+    final req = await client.getUrl(
+      Uri(scheme: 'http', host: host, port: port, path: '/hello', queryParameters: {'nonce': _nonce()}),
+    );
     final res = await req.close().timeout(const Duration(seconds: 3));
     final j = jsonDecode(await utf8.decodeStream(res)) as Map<String, dynamic>;
     return j['app'] == 'ShutterShuttle' && (pcId.isEmpty || j['id'] == pcId);
@@ -200,11 +233,12 @@ class PcClient {
   final HttpClient _http = HttpClient();
 
   Uri _url(String path, [Map<String, String> extra = const {}]) => Uri(
-      scheme: 'http',
-      host: pairing.host,
-      port: pairing.port,
-      path: path,
-      queryParameters: {'k': pairing.key, 'dev': deviceId, 'devname': deviceName, ...extra});
+    scheme: 'http',
+    host: pairing.host,
+    port: pairing.port,
+    path: path,
+    queryParameters: {'k': pairing.key, 'dev': deviceId, 'devname': deviceName, ...extra},
+  );
 
   void close() => _http.close(force: true);
 
@@ -249,54 +283,74 @@ class PcClient {
   Future<bool> has(String name, int size) async {
     final j = await _postJson('/check', {
       'files': [
-        {'name': name, 'size': size}
-      ]
+        {'name': name, 'size': size},
+      ],
     });
     return (j['have'] as List).isNotEmpty;
   }
 
-  /// Sends one file. Returns "saved" or "duplicate".
-  Future<String> upload(File file, String name, int size, DateTime taken, {void Function(int sent)? onProgress}) =>
-      _guard(() async {
-        final req = await _http.postUrl(_url('/upload', {'name': name, 'mtime': '${taken.millisecondsSinceEpoch}'}));
-        req.headers.contentType = ContentType.binary;
-        req.contentLength = size;
-        var sent = 0;
-        await req.addStream(file.openRead().map((chunk) {
+  /// Sends one file. Returns "saved" or "duplicate". If nothing moves for [stallAfter] the upload is dropped and
+  /// reported as a lost connection, so the backup can reconnect and try again instead of hanging forever.
+  Future<String> upload(
+    File file,
+    String name,
+    int size,
+    DateTime taken, {
+    void Function(int sent)? onProgress,
+    Duration stallAfter = const Duration(seconds: 45),
+  }) => _guard(() async {
+    final req = await _http.postUrl(_url('/upload', {'name': name, 'mtime': '${taken.millisecondsSinceEpoch}'}));
+    req.headers.contentType = ContentType.binary;
+    req.contentLength = size;
+    var sent = 0;
+    var lastMove = DateTime.now();
+    final stalled = PcError('Your PC stopped answering', offline: true);
+    final watchdog = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (DateTime.now().difference(lastMove) > stallAfter) req.abort(stalled);
+    });
+    try {
+      await req.addStream(
+        file.openRead().map((chunk) {
           sent += chunk.length;
+          lastMove = DateTime.now();
           onProgress?.call(sent);
           return chunk;
-        }));
-        final j = await _json(await req.close().timeout(const Duration(minutes: 5)));
-        return '${j['status'] ?? 'saved'}';
-      });
+        }),
+      );
+      lastMove = DateTime.now(); // the PC now writes the file to disk: give it time to answer
+      final j = await _json(await req.close().timeout(const Duration(minutes: 5)));
+      return '${j['status'] ?? 'saved'}';
+    } finally {
+      watchdog.cancel();
+    }
+  });
 
   Future<List<OutItem>> outbox() => _guard(() async {
-        final req = await _http.getUrl(_url('/outbox'));
-        final j = await _json(await req.close().timeout(const Duration(seconds: 15)));
-        return [for (final i in j['items'] as List) OutItem.fromJson(i as Map<String, dynamic>)];
-      });
+    final req = await _http.getUrl(_url('/outbox'));
+    final j = await _json(await req.close().timeout(const Duration(seconds: 15)));
+    return [for (final i in j['items'] as List) OutItem.fromJson(i as Map<String, dynamic>)];
+  });
 
   /// Downloads a file the PC shared into [dir].
   Future<File> download(OutItem item, Directory dir, {void Function(int got)? onProgress}) => _guard(() async {
-        final req = await _http.getUrl(_url('/get/${item.id}', {'dl': '1'}));
-        final res = await req.close().timeout(const Duration(seconds: 30));
-        if (res.statusCode != 200) {
-          await _json(res);
-          throw PcError('Not shared any more');
-        }
-        final safe = item.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-        final out = File('${dir.path}/$safe');
-        final sink = out.openWrite();
-        var got = 0;
-        await for (final chunk in res) {
-          sink.add(chunk);
-          got += chunk.length;
-          onProgress?.call(got);
-        }
-        await sink.close();
-        return out;
-      });
+    final req = await _http.getUrl(_url('/get/${item.id}', {'dl': '1'}));
+    final res = await req.close().timeout(const Duration(seconds: 30));
+    if (res.statusCode != 200) {
+      await _json(res);
+      throw PcError('Not shared any more');
+    }
+    final safe = item.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+    final out = File('${dir.path}/$safe');
+    final sink = out.openWrite();
+    var got = 0;
+    await for (final chunk in res) {
+      sink.add(chunk);
+      got += chunk.length;
+      onProgress?.call(got);
+    }
+    await sink.close();
+    return out;
+  });
 
   /// Tell the PC these shared files were saved on the phone (it shows "sent to phone").
   Future<void> saved(List<String> ids) async => _postJson('/saved', {'ids': ids});
